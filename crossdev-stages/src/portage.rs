@@ -205,6 +205,11 @@ impl<'a> Portage<'a> {
         }
     }
 
+    /// Upgrade Portage to the best version in the synced tree.
+    pub fn upgrade_portage(&self) -> Result<()> {
+        self.runner.run("emerge -b -k -1u sys-apps/portage")
+    }
+
     /// Rebuild the world set.
     #[allow(dead_code)]
     pub fn emerge_world(&self) -> Result<()> {
@@ -439,6 +444,10 @@ pub fn sync_portage_tree(runner: &SandboxRunner) -> Result<()> {
 pub fn install_host_deps(runner: &SandboxRunner) -> Result<()> {
     sync_portage_tree(runner)?;
     let portage = Portage::new(runner, Backend::Portage);
+
+    // The stage3 ships the stable version, whatever `ACCEPT_KEYWORDS` says.
+    tracing::info!("Upgrading Portage…");
+    portage.upgrade_portage()?;
 
     let bin_packages = ["app-arch/zstd", "app-arch/bzip2", "app-arch/xz-utils"];
     tracing::info!("Installing binary packages…");
