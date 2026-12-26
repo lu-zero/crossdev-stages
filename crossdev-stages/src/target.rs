@@ -4,7 +4,7 @@ use crate::container::{destroy_dir, unpack_tarball};
 use crate::error::{Error, Result};
 use crate::portage::{MakeConf, Portage};
 use crate::sandbox::Sandbox;
-use crate::stage::{chost_for_arch, default_cflags};
+use crate::stage::{chost_for_arch, default_cflags, gentoo_profile};
 use crate::workspace::Workspace;
 
 /// A cross-compiled Gentoo stage for the target arch.
@@ -161,9 +161,8 @@ impl Target {
         runner.run("ldconfig -v -r /target")
     }
 
-    /// Write target portage make.conf and copy the profile link from the
-    /// crossdev prefix in the sandbox — mirrors `prepare_target_portage` in
-    /// the bash script.
+    /// Write the target's make.conf, copy the profile overrides of the crossdev
+    /// prefix in the sandbox and link the arch's profile.
     fn prepare_portage(&self, sandbox: &Sandbox, chost: &str) -> Result<()> {
         let portage_dir = self.dir.join("etc/portage");
         std::fs::create_dir_all(&portage_dir)?;
@@ -177,8 +176,7 @@ impl Target {
         }
         .write(&portage_dir)?;
 
-        // Copy the profile directory and make.profile symlink from the
-        // crossdev prefix so the target stage uses the correct Gentoo profile.
+        // The crossdev prefix's local profile overrides apply to the target too.
         let src_portage = sandbox.dir.join(format!("usr/{chost}/etc/portage"));
 
         let src_profile_dir = src_portage.join("profile");
@@ -195,16 +193,22 @@ impl Target {
             }
         }
 
-        let src_link = src_portage.join("make.profile");
-        if src_link.is_symlink() {
-            let link_target = std::fs::read_link(&src_link)?;
-            let dst_link = portage_dir.join("make.profile");
-            if dst_link.exists() || dst_link.is_symlink() {
-                std::fs::remove_file(&dst_link)?;
-            }
-            std::os::unix::fs::symlink(&link_target, &dst_link)?;
-        }
+        self.link_profile()
+    }
 
+    /// Point `make.profile` at the arch's profile in the target's own Gentoo tree.
+    ///
+    /// The crossdev prefix's link may name a profile that exists only in the sandbox.
+    fn link_profile(&self) -> Result<()> {
+        let profile = gentoo_profile(&self.arch)?;
+        let link = self.dir.join("etc/portage/make.profile");
+        if link.is_symlink() || link.exists() {
+            std::fs::remove_file(&link)?;
+        }
+        std::os::unix::fs::symlink(
+            format!("../../var/db/repos/gentoo/profiles/{profile}"),
+            &link,
+        )?;
         Ok(())
     }
 }
@@ -309,5 +313,26 @@ mod tests {
         assert_eq!(state.updated(), Some("ts"));
         assert_eq!(TargetState::Unpacked.label(), "unpacked");
         assert_eq!(TargetState::Unpacked.updated(), None);
+    }
+
+    #[test]
+    fn profile_link_resolves_inside_the_target() {
+        let tmp = TempDir::new("profile");
+        let target = tmp.target();
+        let profile = format!(
+            "var/db/repos/gentoo/profiles/{}",
+            gentoo_profile(&target.arch).unwrap()
+        );
+        std::fs::create_dir_all(tmp.0.join(&profile)).unwrap();
+        std::fs::create_dir_all(tmp.0.join("etc/portage")).unwrap();
+        let link = tmp.0.join("etc/portage/make.profile");
+        std::os::unix::fs::symlink("/usr/sandbox-only/profile", &link).unwrap();
+
+        target.link_profile().unwrap();
+
+        assert_eq!(
+            link.canonicalize_utf8().unwrap(),
+            tmp.0.join(&profile).canonicalize_utf8().unwrap()
+        );
     }
 }
