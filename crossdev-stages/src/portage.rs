@@ -4,6 +4,9 @@ use crate::container::SandboxRunner;
 use crate::error::Result;
 use crate::stage::{all_llvm_targets, default_cflags, gentoo_arch, llvm_target};
 
+/// Packages every cross toolchain gets besides the compiler, whichever backend builds it.
+pub const TOOLCHAIN_EXTRAS: [&str; 2] = ["sys-devel/clang-crossdev-wrappers", "sys-devel/rust-std"];
+
 /// Parameters for a Portage `make.conf` file.
 pub struct MakeConf<'a> {
     pub arch: &'a str,

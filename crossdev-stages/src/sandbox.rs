@@ -7,7 +7,9 @@ use portage_atom::Version as PortageVersion;
 use crate::board::BoardConfig;
 use crate::container::{destroy_dir, recover_mounts_for_removal, unpack_tarball, SandboxRunner};
 use crate::error::{Error, Result};
-use crate::portage::{install_host_deps, sync_portage_tree, Backend, MakeConf, Portage};
+use crate::portage::{
+    install_host_deps, sync_portage_tree, Backend, MakeConf, Portage, TOOLCHAIN_EXTRAS,
+};
 use crate::stage::gentoo_profile;
 use crate::workspace::Workspace;
 
@@ -397,7 +399,7 @@ impl Sandbox {
         portage.crossdev_merge_usr(&chost)?;
 
         tracing::info!("Running crossdev (this takes a while)…");
-        let mut ex_pkgs = vec!["sys-devel/clang-crossdev-wrappers", "sys-devel/rust-std"];
+        let mut ex_pkgs = TOOLCHAIN_EXTRAS.to_vec();
         if board.grub_platforms.is_some() {
             ex_pkgs.push("sys-boot/grub");
         }

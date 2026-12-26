@@ -6,6 +6,7 @@ use camino::Utf8Path;
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::portage::TOOLCHAIN_EXTRAS;
 
 /// `make.conf` variables em writes from the spec's own fields.
 const SPEC_OWNED: &[&str] = &["CHOST", "CFLAGS", "CXXFLAGS"];
@@ -81,7 +82,7 @@ pub fn spec_toml(
         tuple: chost,
         profile,
         cflags,
-        extra: vec!["sys-devel/clang-crossdev-wrappers"],
+        extra: TOOLCHAIN_EXTRAS.to_vec(),
         toolchain: Toolchains {
             gcc: Gcc {
                 compiler,
