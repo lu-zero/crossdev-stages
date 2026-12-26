@@ -344,8 +344,12 @@ impl<'a> Portage<'a> {
     }
 
     /// Repair the split-usr layout crossdev leaves behind in the prefix.
+    ///
+    /// `merge-usr` skips missing directories, and glibc later creates a real `sbin` and `usr/sbin` if there is no link.
     pub fn crossdev_merge_usr(&self, chost: &str) -> Result<()> {
-        self.runner.run(&format!("mkdir -p /usr/{chost}/bin"))?;
+        self.runner.run(&format!(
+            "mkdir -p /usr/{chost}/bin /usr/{chost}/sbin /usr/{chost}/usr/sbin"
+        ))?;
         self.runner.run(&format!("merge-usr --root /usr/{chost}"))
     }
 
