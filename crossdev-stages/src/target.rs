@@ -179,19 +179,7 @@ impl Target {
         // The crossdev prefix's local profile overrides apply to the target too.
         let src_portage = sandbox.dir.join(format!("usr/{chost}/etc/portage"));
 
-        let src_profile_dir = src_portage.join("profile");
-        if src_profile_dir.is_dir() {
-            let dst = portage_dir.join("profile");
-            let status = std::process::Command::new("cp")
-                .args(["-a", src_profile_dir.as_str(), dst.as_str()])
-                .status()?;
-            if !status.success() {
-                return Err(Error::CommandFailed {
-                    code: status.code().unwrap_or(-1),
-                    reason: format!("cp -a {src_profile_dir} failed"),
-                });
-            }
-        }
+        copy_profile_overrides(&src_portage.join("profile"), &portage_dir.join("profile"))?;
 
         self.link_profile()
     }
@@ -243,6 +231,25 @@ pub struct TargetInfo {
     pub name: String,
     pub arch: String,
     pub state: TargetState,
+}
+
+/// Copy what `src` holds, if it exists, into `dst`, which a stage3 may have brought already.
+fn copy_profile_overrides(src: &Utf8Path, dst: &Utf8Path) -> Result<()> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dst)?;
+    // Without the `/.`, cp would put `src` itself into an existing `dst`.
+    let status = std::process::Command::new("cp")
+        .args(["-a", &format!("{src}/."), dst.as_str()])
+        .status()?;
+    if !status.success() {
+        return Err(Error::CommandFailed {
+            code: status.code().unwrap_or(-1),
+            reason: format!("cp -a {src} failed"),
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -313,6 +320,22 @@ mod tests {
         assert_eq!(state.updated(), Some("ts"));
         assert_eq!(TargetState::Unpacked.label(), "unpacked");
         assert_eq!(TargetState::Unpacked.updated(), None);
+    }
+
+    #[test]
+    fn profile_overrides_land_in_the_profile_a_stage3_has() {
+        let tmp = TempDir::new("overrides");
+        let (src, dst) = (tmp.0.join("src"), tmp.0.join("etc/profile"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+        std::fs::write(src.join("use.force"), "kernel_linux").unwrap();
+        std::fs::write(dst.join("package.use"), "").unwrap();
+
+        copy_profile_overrides(&src, &dst).unwrap();
+
+        assert!(dst.join("use.force").is_file());
+        assert!(dst.join("package.use").is_file());
+        assert!(!dst.join("src").exists());
     }
 
     #[test]
